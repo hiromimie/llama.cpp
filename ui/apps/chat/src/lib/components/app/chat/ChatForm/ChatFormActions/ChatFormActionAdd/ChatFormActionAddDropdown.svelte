@@ -4,26 +4,28 @@
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import { cn } from '@ggml-org/llama-ui/utils';
 	import { File, Folder, MessageSquare, Plus } from '@lucide/svelte';
-	import { ChatFormActionAddToolsSubmenu } from '#lib/components/app/index.ts';
 	import {
-		ATTACHMENT_FILE_ITEMS,
+		ChatFormActionAddMcpServersSubmenu,
+		ChatFormActionAddToolsSubmenu
+	} from '#lib/components/app/index.ts';
+	import {
 		ATTACHMENT_MENU_TEXT,
-		ATTACHMENT_MODALITY_TEXT,
 		attachmentTooltipText,
-		ICON_CLASS_DEFAULT,
-		MODALITY_ICONS
+		ICON_CLASS_DEFAULT
 	} from '#lib/constants/index.ts';
 	import { getChatFormActionsContext } from '#lib/contexts/index.ts';
-	import { AttachmentAction, AttachmentItemEnabledWhen, ModelModality } from '#lib/enums/index.ts';
+	import { AttachmentAction, ToolSource } from '#lib/enums/index.ts';
 	import { useAttachmentMenu } from '#lib/hooks/use-attachment-menu.svelte.ts';
-	import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
-	import type { Component } from 'svelte';
+	import { toolsStore } from '#lib/stores/index.ts';
 
 	interface Props {
 		class?: string;
 	}
 
 	let { class: className = '' }: Props = $props();
+
+	// the tools store says whether MCP servers are in use: the MCP store belongs to the MCP extension
+	const isMcpOn = $derived(toolsStore.isSourceEnabled(ToolSource.MCP));
 
 	const chatFormActions = getChatFormActionsContext();
 
@@ -46,27 +48,6 @@
 			dropdownOpen = false;
 		}
 	);
-
-	const FILE_MODALITY_ICONS: Record<string, { icon: Component; label: string }> = {
-		[AttachmentItemEnabledWhen.HAS_AUDIO_MODALITY]: {
-			icon: MODALITY_ICONS[ModelModality.AUDIO],
-			label: ATTACHMENT_MODALITY_TEXT[AttachmentItemEnabledWhen.HAS_AUDIO_MODALITY]
-		},
-		[AttachmentItemEnabledWhen.HAS_VIDEO_MODALITY]: {
-			icon: MODALITY_ICONS[ModelModality.VIDEO],
-			label: ATTACHMENT_MODALITY_TEXT[AttachmentItemEnabledWhen.HAS_VIDEO_MODALITY]
-		},
-		[AttachmentItemEnabledWhen.HAS_VISION_MODALITY]: {
-			icon: MODALITY_ICONS[ModelModality.VISION],
-			label: ATTACHMENT_MODALITY_TEXT[AttachmentItemEnabledWhen.HAS_VISION_MODALITY]
-		}
-	};
-
-	const supportedModalities = $derived.by(() =>
-		ATTACHMENT_FILE_ITEMS.filter((item) => attachmentMenu.isItemEnabled(item.enabledWhen))
-			.map((item) => FILE_MODALITY_ICONS[item.enabledWhen ?? ''])
-			.filter((modality) => modality !== undefined)
-	);
 </script>
 
 <div class="flex items-center gap-1 {className}">
@@ -85,7 +66,7 @@
 						)}
 						disabled={chatFormActions.disabled}
 					>
-						<span class="sr-only">{attachmentTooltipText(agenticMode.enabled)}</span>
+						<span class="sr-only">{attachmentTooltipText(toolsStore.isAvailable, isMcpOn)}</span>
 
 						<Plus class={ICON_CLASS_DEFAULT} />
 					</DropdownMenu.Trigger>
@@ -93,7 +74,7 @@
 			</Tooltip.Trigger>
 
 			<Tooltip.Content>
-				<p>{attachmentTooltipText(agenticMode.enabled)}</p>
+				<p>{attachmentTooltipText(toolsStore.isAvailable, isMcpOn)}</p>
 			</Tooltip.Content>
 		</Tooltip.Root>
 
@@ -116,9 +97,9 @@
 				<span class="flex min-w-0 items-center gap-2">
 					<span>{ATTACHMENT_MENU_TEXT.ADD_FILES}</span>
 
-					{#if supportedModalities.length > 0}
+					{#if attachmentMenu.supportedModalities.length > 0}
 						<span class="flex items-center gap-0.75 text-muted-foreground">
-							{#each supportedModalities as modality (modality.label)}
+							{#each attachmentMenu.supportedModalities as modality (modality.label)}
 								<Tooltip.Root>
 									<Tooltip.Trigger>
 										<modality.icon class="size-2.75" />
@@ -161,8 +142,18 @@
 				</DropdownMenu.Item>
 			{/if}
 
-			{#if agenticMode.enabled}
-				<ChatFormActionAddToolsSubmenu />
+			<!-- every chat has the browser's tools, a plain one too, and the MCP servers while Enable
+			     MCP is on, with or without llama-server's agentic features -->
+			{#if toolsStore.isAvailable}
+				<ChatFormActionAddToolsSubmenu
+					onTools={() => {
+						// the panel takes the focus, not the menu's trigger
+						suppressCloseAutoFocus = true;
+						chatFormActions.onToolsClick?.();
+					}}
+				/>
+
+				<ChatFormActionAddMcpServersSubmenu />
 			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
